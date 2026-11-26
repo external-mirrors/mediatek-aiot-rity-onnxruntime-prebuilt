@@ -4,28 +4,33 @@
 
 release:
   onnxruntime_prebuilt_branch: v1.26.0
-  onnxruntime_prebuilt_tag: v1.26.0-ep0.3.1        # <ORT version>-ep<EP release>
+  onnxruntime_prebuilt_tag: v1.26.0-ep0.3.2        # <ORT version>-ep<EP release>
   onnxruntime_version: 1.26.0
-  ep_release: 0.3.1                                 # semver of the EP + op-capability pair (lockstep)
-  ep_release_tag: plugin-ep-neuropilot/v0.3.1       # tag to create in the internal mirrors of both EP repos (not done: no mirror of the 0.3.0 drops yet)
-  supersedes: v1.26.0-ep0.2.1
-  reason_for_0.3.1: >
-    Rebases the Genio EP fixes onto the upstream 0.3.0 source drops of both repos
-    (onnxruntime-ep-neuropilot 0.3.0, libneuron-op-capability 0.3.0).  0.3.1 = upstream
-    0.3.0 + our local patches.  ABI BREAK vs 0.2.x: 0.3.0 replaced the C++
-    CreateOpCapabilityRegistrations interface with the C ABI v1 (NeuronCap*, exact version
-    check), so the EP and op-capability libraries of 0.2.x and 0.3.x cannot be mixed in
-    either direction -- always install both from this release.  ORT binaries are unchanged
-    (byte-identical to v1.26.0-ep0.2.1); only the two EP libraries change.
-    Upstream 0.3.0 adds: dma-buf zero-copy (NeuronEp_RegisterDmabuf), payload-elided graph
-    hand-off to op-capability, MDLA float-quantize probe, NEURON_FLAG_COMPUTE_LIGHT_MIN_NODES
-    (default 16; 0 = drop every compute-light partition as 0.2.x did) and
-    NEURON_FLAG_SKIP_NODE_PREFIXES.  Our patch 0003 (Reduction axes) is dropped: upstream
-    0.3.0 has the equivalent fix.  Patch 0007 (re-partition around compiler-refused nodes),
-    held back in 0.2.1, ships now.
-  built_on: 2026-11-09
+  ep_release: 0.3.2                                 # semver of the EP + op-capability pair (lockstep)
+  ep_release_tag: plugin-ep-neuropilot/v0.3.2       # tag to create in the internal mirrors of both EP repos (not done)
+  supersedes: v1.26.0-ep0.3.1
+  reason_for_0.3.2: >
+    Plain build of the upstream 0.3.1 source drops of both repos (onnxruntime-ep-neuropilot
+    0.3.1, libneuron-op-capability 0.3.1), with NO local patches.  Numbered 0.3.2 rather than
+    0.3.1 because v1.26.0-ep0.3.1 already names our own 0.3.0 + patches build (bb8f23f) and
+    tags cannot be deleted on this Gerrit.  Upstream 0.3.1 carries its own implementation of
+    every fix that 0.3.1 (ours) patched in: GridSample via MTKEXT_GRID_SAMPLE_2D on
+    NeuroPilot < 9 with a single-node runtime probe, NEURON_FLAG_GRIDSAMPLE_ABS_GRID,
+    Squeeze/Unsqueeze axes in raw_data, IN/BN in com.ms.internal.nhwc (EP and op-capability:
+    NCHW IN/BN are claimed before the layout transform unless NEURON_FLAG_USE_NCHW),
+    NEURON_FLAG_MAX_PARTITION_NODES, and re-partitioning around compiler-refused nodes
+    (up to 4 rounds).  It also adds: IsConcurrentRunSupported = false (ORT serializes Run()
+    on one session), quantized LeakyRelu/unary output parameters from the QDQ group,
+    Resize layout taken from the node domain, per-channel QDQ Gemm bias kept on CPU,
+    activation fusion only for single-consumer inputs, NO_COPY DLA payload ownership in
+    EP-context models, and OnSessionInitializationEnd (ORT >= 1.27; compiled out here
+    with ORT 1.26 headers).  Same C ABI v1 as 0.3.x: the EP and op-capability libraries
+    must still be replaced together.  ORT binaries unchanged (byte-identical to
+    v1.26.0-ep0.2.1 / ep0.3.1); only the two EP libraries change.  Exported symbols and
+    DT_NEEDED of both libraries are identical to ep0.3.1.
+  built_on: 2026-11-26
   target: "aarch64-linux-gnu (Genio scarthgap: glibc 2.39, libstdc++ from GCC 13, Python 3.12)"
-  previous_release: "v1.26.0-ep0.2.1 @ 40b0c612ad0999e377c9b95392956c85be4b4ca0"
+  previous_release: "v1.26.0-ep0.3.1 @ bb8f23f"
 
 sources:
   onnxruntime:
@@ -38,61 +43,39 @@ sources:
       cmake/external/libprotobuf-mutator: 7a2ed51a6b682a83e345ff49fc4cfd7ca47550db   # unused
     other_deps: cmake/deps.txt of the tag (FetchContent, pinned by hash there)
   onnxruntime_ep_neuropilot:
-    upstream: onnxruntime-ep-neuropilot 0.3.0 source drop (tarball, no .git)
-    upstream_tarball: onnxruntime-ep-neuropilot-0.3.0.tar.gz
-    upstream_tarball_sha256: 183436efcd9863594dc9f1a47ead5c6124e027815db68b984d70353a2b3dad02
-    release_tag: plugin-ep-neuropilot/v0.3.1
-    local_patches:
-      # One squashed patch against the 0.3.0 drop; carries forward 0.2.1's EP patches
-      # 0001, 0002, 0004, 0005, 0006 and adds 0007.  0003 dropped (in upstream 0.3.0).
-      #   0001 GridSample: MTKEXT_GRID_SAMPLE_2D on NeuroPilot < 9 + single-node runtime probe
-      #        (still required: 0.3.0 emits core op 111, which no 8.x adapter defines)
-      #   0002 NEURON_FLAG_GRIDSAMPLE_ABS_GRID
-      #   0004 Squeeze/Unsqueeze: axes initializers in raw_data
-      #   0005 InstanceNorm/BatchNorm: recognise com.ms.internal.nhwc
-      #   0006 NEURON_FLAG_MAX_PARTITION_NODES
-      #   0007 GetCapability: exclude only compiler-refused nodes, then re-partition
-      - file: 0001-Rebase-the-Genio-EP-fixes-onto-onnxruntime-ep-neurop.patch
-        sha256: 1a36b6d57c5670a403bdfbc592b2ceaded752dc4309975527131f2af6131917d
-    ort_headers_used: onnxruntime v1.26.0
-    fetched_deps: {protobuf: v21.12, onnx: e709452ef2bbc1d113faf678c24e6d3467696e83 (v1.18.0), GSL: v4.0.0}
+    upstream: onnxruntime-ep-neuropilot 0.3.1 source drop (zip archive, no .git; archive comment = commit bf1d2d7b5ad4520d2a4a6f6747ebb952429006b4)
+    upstream_archive: onnxruntime-ep-neuropilot-0.3.1.zip
+    upstream_archive_sha256: 06c9090b31c8a9d31a2d171dade91fadf661f720410ddbcac366fa6b8b66b6e1
+    release_tag: plugin-ep-neuropilot/v0.3.2
+    local_patches: []        # none: upstream 0.3.1 has equivalents of all of ep0.3.1's patches
+    ort_headers_used: onnxruntime v1.26.0 (official onnxruntime-linux-aarch64-1.26.0.tgz release headers, ORT_API_VERSION 26)
+    fetched_deps: {protobuf: v21.12, onnx: v1.18.0, GSL: v4.0.0}   # offline sources, see build_environment
   libneuron_op_capability:
-    upstream: libneuron-op-capability 0.3.0 source drop (tarball, no .git; CONFIDENTIAL)
-    upstream_tarball: libneuron-op-capability-v0.3.0.tar.gz
-    upstream_tarball_sha256: aac314a348c5930149619a6d903d80a55a2263786c674f18f43bbabc1d8c9cd6
+    upstream: libneuron-op-capability 0.3.1 source drop (tarball, no .git; CONFIDENTIAL)
+    upstream_tarball: libneuron-op-capability-v0.3.1.tar.gz
+    upstream_tarball_sha256: 61d155b8333a7da68ed0b76e5321146742bac25f59a06296103c5219d1a2acad
     abi: NEURON_CAP_ABI_VERSION 1 (exports exactly the six NeuronCap* entry points)
-    release_tag: plugin-ep-neuropilot/v0.3.1        # same number as the EP (lockstep pair)
-    local_patches:
-      - file: 0002-InstanceNormalization-BatchNormalization-claim-NCHW-.patch
-        sha256: 6539341e2ae905322618c0dc2a0ec59f9f3a668df8a2f0f99731375618f1c683
-        summary: same change as 0.2.1's e32c711 (claim NCHW IN/BN; IsNodeLayoutNHWC checks NodeProto::domain); not in upstream 0.3.0
-    fetched_deps: {protobuf: v21.12, onnx: e709452ef2bbc1d113faf678c24e6d3467696e83 (v1.18.0), GSL: v4.0.0}
-    built_with_ep_source: the patched EP tree above (NEURON_EP_SRC_DIR)
-  patch_delivery: >
-    Patches, build logs and board logs were delivered as ep-0.3.0-rebase-20261109T102129Z-1-001.zip
-    (sha256 c8e92a9531fd134ceb20bb3c12308a2a20012e2e9f3f9845eaca87c09e3850ca); patch contents are
-    not stored here because the op-capability one is confidential.  The squashed EP patch was
-    cross-checked against an independent forward-port of the same six patches: identical
-    except for one 3-line comment.
+    release_tag: plugin-ep-neuropilot/v0.3.2        # same number as the EP (lockstep pair)
+    local_patches: []        # none: upstream 0.3.1 claims NCHW IN/BN itself (NhwcLayoutSupported)
+    fetched_deps: {protobuf: v21.12, onnx: v1.18.0, GSL: v4.0.0}
+    built_with_ep_source: the upstream EP 0.3.1 tree above (NEURON_EP_SRC_DIR)
   runtime_requirements:
     neuropilot_runtime: ">= 8.2.16"   # libneuronusdk_adapter.mtk.so, dlopen()ed by the EP
-    neuropilot_prebuilts_validated: https://gitlab.com/mediatek/aiot/rity/mtk-neuropilot-prebuilts.git scarthgap @ d2f5bf8efb5dd550af8d303e7b773df3e1cc45b9 (neuron/8 + mvpu/25, GridSample-on-MVPU fix)
   tooling_in_this_repo:
-    onnxruntime_benchmark.py: rewritten for this release (Yocto_onnxruntime/build/tools)
-    label_image.py: previous release + NeuroPilotExecutionProvider option
+    onnxruntime_benchmark.py: unchanged since v1.26.0-ep0.2.0
+    label_image.py: unchanged
 
 build_environment:
-  host: Apple Silicon macOS, Colima aarch64 VM, Docker; native aarch64 build (no cross toolchain)
-  image: ort-build:ubuntu24.04 built from build-scripts/docker/Dockerfile
-  base_image: ubuntu@sha256:224a1869083a311ef3f13648a154ba79832fbef6364d31493642ca03082da254   # ubuntu:24.04 (24.04.4 LTS)
-  gcc: 13.3.0 (Ubuntu 13.3.0-6ubuntu2~24.04.1)
-  glibc: 2.39 (Ubuntu GLIBC 2.39-0ubuntu8.8)
-  cmake: 3.28.3
-  ninja: 1.11.1
-  python: 3.12.3
-  numpy: 1.26.4
-  protoc: 3.21.12
-  scripts: build-scripts/build_ort_in_container.sh, build-scripts/build_ep_in_container.sh, build-scripts/assemble_prebuilt.sh
+  onnxruntime_binaries: unchanged from v1.26.0-ep0.2.1 (see that tag's build_environment)
+  ep_libraries:
+    host: x86_64 Linux (Ubuntu 24.04 host, no Docker, offline), cross build
+    script: build-ep-offline.sh (offline stand-in for neuropilot-ep-tools build-all.sh)
+    cross_compiler: aarch64-linux-gnu-g++ 13.3.0 (Ubuntu noble gcc-13-aarch64-linux-gnu 13.3.0-6ubuntu2~24.04.1cross1, unpacked .debs, used as CMAKE_SYSROOT)
+    target_libc_headers: glibc 2.39 (noble libc6-dev-arm64-cross)
+    cmake: host cmake + ninja
+    protoc: 3.21.12 (host build from protobuf v21.12)
+    dep_sources: {GSL: v4.0.0 (gerrit mirror), protobuf: v21.12 (gerrit mirror), onnx: 1.18.0 (pypi sdist)}
+    max_symbol_versions: {EP: "GLIBC_2.38 / GLIBCXX_3.4.29", op_capability: "GLIBC_2.38 / GLIBCXX_3.4.32"}
 
 build_configuration:
   onnxruntime:
@@ -103,24 +86,32 @@ build_configuration:
     perf_test: cmake -Donnxruntime_BUILD_UNIT_TESTS=ON . && cmake --build . --target onnxruntime_perf_test
     execution_providers: [CPU, XNNPACK]   # NPU is the out-of-tree plugin EP below
   libneuron_op_capability:
-    command: cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEURON_EP_SRC_DIR=<ep>/src/neuron_plugin_ep
+    command: cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DNEURON_EP_SRC_DIR=<ep>/src/neuron_plugin_ep -DNeuronOpCapability_OBJECT_CACHE=OFF -DFETCHCONTENT_FULLY_DISCONNECTED=ON
   onnxruntime_ep_neuropilot:
     command: >
       cmake -G Ninja -DCMAKE_BUILD_TYPE=Release
       -DORT_INCLUDE_DIR=<onnxruntime>/include/onnxruntime/core/session
       -DNEURON_OP_CAPABILITY_LIB_DIR=<dir with libneuron_op_capability.so>
+      -DORTNeuronEp_OBJECT_CACHE=OFF -DFETCHCONTENT_FULLY_DISCONNECTED=ON
 
 artifacts_sha256:
   ort_w_ep/usr/lib/libonnxruntime.so.1.26.0: af3184a9da0f6f128ddfd39d76201da6e8f04e17f234c09cd24899b9e737039c
   ort_w_ep/usr/lib/libonnxruntime_providers_shared.so: ec5466a571b44718e64b7e62605b7a87045df08bbaa2b7d67804208f22ab32d2
-  ort_w_ep/usr/lib/libonnxruntime_providers_neuropilot.so: 0e8dfdf9b47974176a62d89edbf62e02cc509d6e0a9f628ca96dc6047a680703
-  ort_w_ep/usr/lib/libneuron_op_capability.so: 840bdb889489e16a135a2933def8b551425ff00b6bc30fb201d3e3adbda8c91b
+  ort_w_ep/usr/lib/libonnxruntime_providers_neuropilot.so: 39219fac1b8cf84949c99242d096a2b009da4a10cc53fc202aae55bb9fa06120
+  ort_w_ep/usr/lib/libneuron_op_capability.so: 92360dabd652d8c35579fcaef85c4c2f7fca641cd938223d3235fad5a9f76e5a
   ort_w_ep/usr/lib/python3.12/site-packages/onnxruntime/capi/onnxruntime_pybind11_state.so: 93f716f224f0b41e4c459bbb2e8ffc3c23e41e1c12fd1bd11fe71108349876a4
   ort_w_ep/usr/share/onnxruntime_benchmark/onnxruntime_perf_test: 033034dee9377a3ef2408bf073a40d6a1a0f68f22050f4bcc38f875e99583cbc
   wheel_onnxruntime-1.26.0-cp312-cp312-linux_aarch64.whl: c0ed8e1f925c047bf1a0b88d8ba9c5e0b7bdc3b86edd09e1e07e93f1dbab26d3
   note: ort_wo_ep/ shares the same ORT binaries (byte-identical); it only omits the two EP libraries.
 
 validation:
+  - release: v1.26.0-ep0.3.2
+    date: 2026-11-26
+    status: >
+      NOT board-validated at push time (pushed at the user's request before the board run).
+      Host checks only -- release_gate below passes; exported symbols and DT_NEEDED identical to ep0.3.1.
+    todo: Genio Pro 5100 A/B vs ep0.3.1 (RT-DETRv4, IGEV-RT, GridSample single-op) and Genio 720 yolo11s QDQ.
+  # ---- entries below are for earlier releases ----
   - board: Genio 720 EVK UFS, rity-demo 26.0-dev scarthgap, kernel 6.6.137-mtk, NeuroPilot 8.2.16
     date: 2026-09-10
     reference_model: yolo11s_480_int8.onnx (ml-test-models) with inputs/bus_480.npy
@@ -152,10 +143,12 @@ validation:
 
 release_gate:
   # v0.2.0 shipped unverified artifacts; from v0.2.1 on, check the binaries actually carry
-  # the advertised patches BEFORE tagging.  Both commands must print a non-zero count.
-  - strings ort_w_ep/usr/lib/libonnxruntime_providers_neuropilot.so | grep -c NEURON_FLAG_MAX_PARTITION_NODES   # EP patch 0006
-  - strings ort_w_ep/usr/lib/libneuron_op_capability.so            | grep -c "NEURON_FLAG_USE_NCHW set"         # op-cap patch
-  - strings ort_w_ep/usr/lib/libonnxruntime_providers_neuropilot.so | grep -c MTKEXT_GRID_SAMPLE_2D            # EP patch 0001
-  - strings ort_w_ep/usr/lib/libonnxruntime_providers_neuropilot.so | grep -c "Re-partitioning (round"          # EP patch 0007
-  - nm -D --defined-only ort_w_ep/usr/lib/libneuron_op_capability.so | grep -c NeuronCap                        # op-cap ABI v1: must print 6
+  # the advertised fixes BEFORE tagging.  Every count must be non-zero (NeuronCap: exactly 6).
+  # 0.3.2: the strings are upstream 0.3.1's own, which differ from our old patches' log text.
+  - strings ort_w_ep/usr/lib/libonnxruntime_providers_neuropilot.so | grep -c NEURON_FLAG_MAX_PARTITION_NODES
+  - strings ort_w_ep/usr/lib/libonnxruntime_providers_neuropilot.so | grep -c MTKEXT_GRID_SAMPLE_2D
+  - strings ort_w_ep/usr/lib/libonnxruntime_providers_neuropilot.so | grep -c NEURON_FLAG_GRIDSAMPLE_ABS_GRID
+  - strings ort_w_ep/usr/lib/libonnxruntime_providers_neuropilot.so | grep -c "Partitioning again"        # re-partition around refused nodes
+  - strings ort_w_ep/usr/lib/libneuron_op_capability.so            | grep -c "NCHW is unsupported by the NPU"  # IN/BN NCHW claim
+  - nm -D --defined-only ort_w_ep/usr/lib/libneuron_op_capability.so | grep -c NeuronCap
   - sha256sum -c SHA256SUMS

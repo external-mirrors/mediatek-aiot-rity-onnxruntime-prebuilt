@@ -3,7 +3,7 @@
 This repository provides the onnxruntime prebuilt shared libraries, python package and examples
 for Genio (aarch64, Yocto scarthgap: glibc 2.39 / GCC 13 / Python 3.12).
 
-Version: 1.26.0 (release tag `v1.26.0-ep0.3.1`; NeuroPilot EP + op-capability pair release 0.3.1)
+Version: 1.26.0 (release tag `v1.26.0-ep0.3.2`; NeuroPilot EP + op-capability pair release 0.3.2)
 
 ## Contents
 
@@ -30,10 +30,12 @@ model or a whole directory), `onnxruntime_perf_test`, sample quantized models.
 - onnxruntime: https://github.com/microsoft/onnxruntime tag `v1.26.0`
   (`build.py --build_shared_lib --build_wheel --use_xnnpack --config Release`, native aarch64,
   Ubuntu 24.04 container).
-- NeuroPilot plugin EP: `onnxruntime-ep-neuropilot` 0.3.0 source drop + Genio patches (GridSample via
-  MTKEXT on NeuroPilot < 9, Squeeze/Unsqueeze raw_data axes, IN/BN NHWC domain, partition controls),
-  built against the ORT v1.26.0 headers.
-- op-capability: `libneuron-op-capability` 0.3.0 source drop + IN/BN NCHW-claim patch (C ABI v1).
+- NeuroPilot plugin EP: `onnxruntime-ep-neuropilot` 0.3.1 source drop, no local patches (upstream
+  now carries the Genio fixes: GridSample via MTKEXT on NeuroPilot < 9, Squeeze/Unsqueeze raw_data
+  axes, IN/BN NHWC domain, partition controls), built against the ORT v1.26.0 headers.
+- op-capability: `libneuron-op-capability` 0.3.1 source drop, no local patches (C ABI v1).
+- Release 0.3.2 is upstream 0.3.1: the number 0.3.1 was already taken by `v1.26.0-ep0.3.1`
+  (upstream 0.3.0 + Genio patches).
 - **The EP and op-capability libraries are an ABI-locked pair.** 0.3.x uses the op-capability C ABI v1
   (`NeuronCap*`); 0.2.x and older used a C++ interface. Never mix libraries from different releases:
   the EP refuses to initialize.
